@@ -56,8 +56,9 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-resource "aws_ecs_task_definition" "task" {
-  family                   = "counter-task-def"
+# Task Definition: XS (0.25 vCPU, 512 MB RAM)
+resource "aws_ecs_task_definition" "task_xs" {
+  family                   = "counter-task-xs"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
   cpu                      = "256"
@@ -68,13 +69,36 @@ resource "aws_ecs_task_definition" "task" {
     name      = "counter-container"
     image     = "${aws_ecr_repository.repo.repository_url}:latest"
     essential = true
-
     logConfiguration = {
       logDriver = "awslogs"
       options = {
         "awslogs-group"         = aws_cloudwatch_log_group.ecs_logs.name
         "awslogs-region"        = "eu-central-1"
-        "awslogs-stream-prefix" = "ecs"
+        "awslogs-stream-prefix" = "ecs-xs"
+      }
+    }
+  }])
+}
+
+# Task Definition: S (0.5 vCPU, 1024 MB RAM)
+resource "aws_ecs_task_definition" "task_s" {
+  family                   = "counter-task-s"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "512"
+  memory                   = "1024"
+  execution_role_arn       = aws_iam_role.ecs_execution_role.arn
+
+  container_definitions = jsonencode([{
+    name      = "counter-container"
+    image     = "${aws_ecr_repository.repo.repository_url}:latest"
+    essential = true
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.ecs_logs.name
+        "awslogs-region"        = "eu-central-1"
+        "awslogs-stream-prefix" = "ecs-s"
       }
     }
   }])
@@ -97,23 +121,26 @@ resource "aws_iam_role" "lambda_role" {
 }
 
 resource "aws_iam_policy" "lambda_ecs_policy" {
-  name = "counter-lambda-ecs-policy"
+  name        = "counter-lambda-ecs-policy"
+  description = "Allows Lambda to run/stop ECS tasks and check ECR images"
+
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["ecs:RunTask", "ecs:StopTask", "ecs:ListTasks"]
+        Effect = "Allow"
+        Action = [
+          "ecs:RunTask",
+          "ecs:StopTask",
+          "ecs:ListTasks",
+          "ecs:DescribeTasks",
+          "ecr:DescribeImages"
+        ]
         Resource = "*"
       },
       {
         Effect   = "Allow"
         Action   = "iam:PassRole"
-        Resource = aws_iam_role.ecs_execution_role.arn
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "*"
       }
     ]
@@ -142,9 +169,11 @@ resource "aws_lambda_function" "counter_lambda" {
   environment {
     variables = {
       ECS_CLUSTER       = aws_ecs_cluster.cluster.name
-      TASK_DEFINITION   = aws_ecs_task_definition.task.family
+      TASK_DEF_XS       = aws_ecs_task_definition.task_xs.family
+      TASK_DEF_S        = aws_ecs_task_definition.task_s.family
       SUBNET_ID         = local.subnet_id
       SECURITY_GROUP_ID = aws_security_group.fargate_sg.id
+      ECR_REPO_NAME     = aws_ecr_repository.repo.name
     }
   }
 }
@@ -162,4 +191,31 @@ data "aws_subnets" "all" {
 
 output "all_subnet_ids" {
   value = data.aws_subnets.all.ids
+}
+
+# 1. EventBridge Rule (Triggers every 5 minutes)
+resource "aws_cloudwatch_event_rule" "counter_schedule_rule" {
+  name                = "counter-lambda-schedule"
+  description         = "Triggers the counter Lambda function on a schedule"
+  schedule_expression = "rate(5 minutes)"
+}
+
+# 2. EventBridge Target (Connects the rule to your Lambda and sends the JSON payload)
+resource "aws_cloudwatch_event_target" "counter_lambda_target" {
+  rule      = aws_cloudwatch_event_rule.counter_schedule_rule.name
+  target_id = "CounterLambdaTarget"
+  arn       = aws_lambda_function.counter_lambda.arn
+
+  input = jsonencode({
+    trigger = "START"
+  })
+}
+
+# 3. Lambda Permission (Allows EventBridge to invoke your Lambda function)
+resource "aws_lambda_permission" "allow_eventbridge" {
+  statement_id  = "AllowExecutionFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.counter_lambda.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.counter_schedule_rule.arn
 }

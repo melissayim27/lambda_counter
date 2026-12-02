@@ -1,1 +1,1 @@
-{"statusCode": 400, "body": "Invalid trigger. Use {'trigger': 'START'} or {'trigger': 'END'}."}
+{"statusCode": 200, "body": "Task(s) stopped: ['arn:aws:ecs:eu-central-1:545618397441:task/counter-cluster/0a981602d83047fcb105b207eee22d59', 'arn:aws:ecs:eu-central-1:545618397441:task/counter-cluster/e88982067f3940d8973dfccbfab2e840']"}
