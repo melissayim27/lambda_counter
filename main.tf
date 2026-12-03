@@ -193,14 +193,12 @@ output "all_subnet_ids" {
   value = data.aws_subnets.all.ids
 }
 
-# 1. EventBridge Rule (Triggers every 5 minutes)
 resource "aws_cloudwatch_event_rule" "counter_schedule_rule" {
   name                = "counter-lambda-schedule"
   description         = "Triggers the counter Lambda function on a schedule"
   schedule_expression = "rate(5 minutes)"
 }
 
-# 2. EventBridge Target (Connects the rule to your Lambda and sends the JSON payload)
 resource "aws_cloudwatch_event_target" "counter_lambda_target" {
   rule      = aws_cloudwatch_event_rule.counter_schedule_rule.name
   target_id = "CounterLambdaTarget"
@@ -211,7 +209,6 @@ resource "aws_cloudwatch_event_target" "counter_lambda_target" {
   })
 }
 
-# 3. Lambda Permission (Allows EventBridge to invoke your Lambda function)
 resource "aws_lambda_permission" "allow_eventbridge" {
   statement_id  = "AllowExecutionFromEventBridge"
   action        = "lambda:InvokeFunction"
@@ -219,12 +216,11 @@ resource "aws_lambda_permission" "allow_eventbridge" {
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.counter_schedule_rule.arn
 }
-# 1. Uses the already existing GitHub OIDC provider in your AWS account
+
 data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
 }
 
-# 2. IAM Role that GitHub Actions is allowed to assume
 resource "aws_iam_role" "github_actions_role" {
   name                 = "github-actions-deploy-role"
   permissions_boundary = local.permissions_boundary
@@ -249,4 +245,14 @@ resource "aws_iam_role" "github_actions_role" {
       }
     ]
   })
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_poweruser" {
+  role       = aws_iam_role.github_actions_role.name
+  policy_arn = "arn:aws:iam::aws:policy/PowerUserAccess"
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_iam" {
+  role       = aws_iam_role.github_actions_role.name
+  policy_arn = "arn:aws:iam::aws:policy/IAMFullAccess"
 }
