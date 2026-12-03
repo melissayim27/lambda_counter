@@ -219,3 +219,34 @@ resource "aws_lambda_permission" "allow_eventbridge" {
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.counter_schedule_rule.arn
 }
+# 1. Uses the already existing GitHub OIDC provider in your AWS account
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
+}
+
+# 2. IAM Role that GitHub Actions is allowed to assume
+resource "aws_iam_role" "github_actions_role" {
+  name                 = "github-actions-deploy-role"
+  permissions_boundary = local.permissions_boundary
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Federated = data.aws_iam_openid_connect_provider.github.arn
+        }
+        Action = "sts:AssumeRoleWithWebIdentity"
+        Condition = {
+          StringEquals = {
+            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          }
+          StringLike = {
+            "token.actions.githubusercontent.com:sub" = "repo:melissayim27/lambda_counter:*"
+          }
+        }
+      }
+    ]
+  })
+}
