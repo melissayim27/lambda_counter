@@ -1,4 +1,4 @@
-name: Deploy Counter Infrastructure & Docker Image
+name: Build, Test & Deploy Counter
 
 on:
   push:
@@ -6,29 +6,24 @@ on:
       - main
   workflow_dispatch:
 
-permissions:
-  id-token: write
-  contents: read
-
 env:
   AWS_REGION: eu-central-1
   ECR_REPOSITORY: counter-repo
   IMAGE_TAG: latest
 
 jobs:
-  build-and-deploy:
-    name: Build Image & Apply Terraform
-    runs-on: ubuntu-latest
+  test-build-deploy:
+    name: Test, Docker Build & Terraform Apply
+    runs-on: self-hosted
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::545618397441:role/github-actions-deploy-role
-          aws-region: ${{ env.AWS_REGION }}
+      - name: Install dependencies & Run pytest
+        run: |
+          pip install pytest
+          pytest -v
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -41,13 +36,7 @@ jobs:
           docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.7.0
-
-      - name: Terraform Init
-        run: terraform init
-
-      - name: Terraform Apply
-        run: terraform apply -auto-approve
+      - name: Terraform Init & Apply
+        run: |
+          terraform init
+          terraform apply -auto-approve -state="C:\Users\yimm1\Documents\lambda_counter\terraform.tfstate"
