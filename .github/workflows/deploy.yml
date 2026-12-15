@@ -28,8 +28,9 @@ jobs:
 
       - name: Login to Amazon ECR with Podman
         run: |
-          aws ecr get-login-password --region $env:AWS_REGION | podman login --username AWS --password-stdin $env:ECR_REGISTRY
-
+          $ECR_PASSWORD = aws ecr get-login-password --region $env:AWS_REGION
+          podman login --username AWS --password $ECR_PASSWORD $env:ECR_REGISTRY
+          
       - name: Build, tag, and push container image with Podman
         run: |
           podman build -t "$($env:ECR_REGISTRY)/$($env:ECR_REPOSITORY):$($env:IMAGE_TAG)" .
