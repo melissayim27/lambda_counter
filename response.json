@@ -1,1 +1,1 @@
-{"statusCode": 200, "body": "Fargate Task (XS) started: arn:aws:ecs:eu-central-1:545618397441:task/counter-cluster/c2b26b8ea0e747418068fa2a229c091a"}
+{"statusCode": 200, "body": "Task(s) stopped: ['arn:aws:ecs:eu-central-1:545618397441:task/counter-cluster/3d1579d6731947b4b2e79102eaa1b8bc']"}
